@@ -52,6 +52,18 @@ Mealie is a self hosted recipe manager, meal planner and shopping list with a Re
 - Docker: Easy **Docker** deployment
 - Localisation: **Translations** for 35+ languages
 
+## Instagram Import Without AI (this fork)
+
+When you import an Instagram post (`/p/…`, `/reel/…`, `/reels/…`) and your group has no AI provider enabled, this fork
+builds the recipe from the post's caption instead of leaving an empty skeleton. The caption strategy reads the caption
+from the page, strips the likes, comments, account and date around it, and splits it into a name, description,
+ingredients (with section titles), steps, servings, times, and notes for tips and nutrition. The full caption is kept as
+an "Original Caption" note so you can fix anything it got wrong. Hashtags are dropped, not turned into tags. German and
+English captions are recognised.
+
+If the caption holds no ingredients, the import falls back to the usual skeleton. Groups with AI enabled keep the AI
+page and video imports. Background: `GLOSSARY.md` and `docs/adr/0001-caption-strategie-ohne-ki.md`.
+
 <!-- CONTRIBUTING -->
 ## Contributing
 
