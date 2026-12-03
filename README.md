@@ -54,21 +54,21 @@ Mealie is a self hosted recipe manager, meal planner and shopping list with a Re
 
 ## Instagram and TikTok Import Without AI (this fork)
 
-When you import an Instagram post (`/p/…`, `/reel/…`, `/reels/…`) and your group has no AI provider enabled, this fork
-builds the recipe from the post's caption instead of leaving an empty skeleton. The caption strategy reads the caption
-from the page, strips the likes, comments, account and date around it, and splits it into a name, description,
-ingredients (with section titles), steps, servings, times, and notes for tips and nutrition. The full caption is kept as
-an "Original Caption" note so you can fix anything it got wrong. Hashtags are dropped, not turned into tags. German and
-English captions are recognised.
+This fork makes recipes from Instagram posts (`/p/…`, `/reel/…`, `/reels/…`) when your group has no AI provider. The
+caption strategy reads the caption from the page and removes the likes, comments, account and date around it. It then
+divides the caption into a name, a description, ingredients with section titles, steps, servings, times, and notes.
+Tips and nutrition facts become notes. The recipe also keeps the full caption in an "Original Caption" note, so you
+can correct errors. The strategy removes hashtags and does not make tags from them. It knows German and English
+captions.
 
-TikTok videos work the same way: `tiktok.com/@account/video/…` links, and short links such as `vm.tiktok.com/…` or
-`vt.tiktok.com/…` that redirect to a video. TikTok pages have no OpenGraph tags, so the caption is read from the video
-data embedded in the page, line breaks included; the account name and counters around it are left out. The video's
-cover becomes the recipe image.
+TikTok videos use the same strategy. It accepts `tiktok.com/@account/video/…` links and short links such as
+`vm.tiktok.com/…` or `vt.tiktok.com/…` that go to a video. TikTok pages have no OpenGraph tags. Thus the strategy
+reads the caption, with its line breaks, from the video data in the page. It removes the account name and the counters.
+The cover of the video becomes the recipe image.
 
-If the caption holds no ingredients, the import falls back to the usual skeleton. For TikTok, the skeleton takes its
-name, description and image from the caption and cover. Groups with AI enabled keep the AI page and video imports.
-Background: `GLOSSARY.md` and `docs/adr/0001-caption-strategie-ohne-ki.md`.
+If the caption has no ingredients, the import makes the usual skeleton. For TikTok, the skeleton gets its name,
+description and image from the caption and the cover. If your group has AI, the AI page import and the AI video import
+stay in use. For more information, refer to `GLOSSARY.md` and `docs/adr/0001-caption-strategie-ohne-ki.md`.
 
 <!-- CONTRIBUTING -->
 ## Contributing
