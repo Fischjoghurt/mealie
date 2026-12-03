@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from enum import Enum
 
-from .languages import LANGUAGES
+from .languages import LANGUAGES, SERVINGS_FALLBACK_UNIT, CaptionLanguage
 
 # --------------------------------------------------------------------------
 # Result model
@@ -32,13 +34,18 @@ class Step:
 
 
 @dataclass
+class Note:
+    title: str
+    text: str
+
+
+@dataclass
 class ParsedRecipe:
     name: str | None = None
     description: str = ""
     ingredients: list[Ingredient] = field(default_factory=list)
     steps: list[Step] = field(default_factory=list)
-    notes: list[tuple[str, str]] = field(default_factory=list)  # (title, text)
-    servings: float | None = None
+    notes: list[Note] = field(default_factory=list)
     yield_text: str | None = None
     prep_time: str | None = None
     perform_time: str | None = None
@@ -53,326 +60,19 @@ class ParsedRecipe:
 # Vocabulary
 # --------------------------------------------------------------------------
 
-INGREDIENT_HEADERS = [h for lang in LANGUAGES for h in lang.ingredient_headers]
-STEP_HEADERS = [h for lang in LANGUAGES for h in lang.step_headers]
-NOTE_HEADERS = [h for lang in LANGUAGES for h in lang.note_headers]
 
-UNITS = [
-    # German
-    "g",
-    "gr",
-    "gramm",
-    "kg",
-    "mg",
-    "ml",
-    "cl",
-    "dl",
-    "l",
-    "liter",
-    "el",
-    "tl",
-    "esslöffel",
-    "teelöffel",
-    "msp",
-    "messerspitze",
-    "prise",
-    "prisen",
-    "pck",
-    "pck.",
-    "päckchen",
-    "packung",
-    "packungen",
-    "dose",
-    "dosen",
-    "bund",
-    "zehe",
-    "zehen",
-    "stk",
-    "stk.",
-    "stück",
-    "scheibe",
-    "scheiben",
-    "handvoll",
-    "becher",
-    "tasse",
-    "tassen",
-    "glas",
-    "gläser",
-    "schuss",
-    "spritzer",
-    "würfel",
-    "blatt",
-    "blätter",
-    "zweig",
-    "zweige",
-    "knolle",
-    "kopf",
-    "stange",
-    "stangen",
-    "tropfen",
-    # English
-    "tbsp",
-    "tbs",
-    "tsp",
-    "cup",
-    "cups",
-    "oz",
-    "ounce",
-    "ounces",
-    "lb",
-    "lbs",
-    "pound",
-    "pounds",
-    "pinch",
-    "dash",
-    "can",
-    "cans",
-    "clove",
-    "cloves",
-    "slice",
-    "slices",
-    "piece",
-    "pieces",
-    "handful",
-    "bunch",
-    "pack",
-    "package",
-    "stick",
-    "sticks",
-    "sprig",
-    "sprigs",
-    "jar",
-    "tablespoon",
-    "tablespoons",
-    "teaspoon",
-    "teaspoons",
-]
-NUMBER_WORDS = [
-    "ein",
-    "eine",
-    "einen",
-    "einer",
-    "zwei",
-    "drei",
-    "vier",
-    "fünf",
-    "sechs",
-    "halbe",
-    "halber",
-    "halbes",
-    "etwas",
-    "einige",
-    "paar",
-    "a",
-    "an",
-    "one",
-    "two",
-    "three",
-    "four",
-    "five",
-    "six",
-    "half",
-    "some",
-]
-# Verbs that mark a line as an instruction (imperative EN / infinitive+imperative DE)
-STEP_VERBS = [
-    # German (infinitive at end, or imperative at start)
-    "vorheizen",
-    "heizen",
-    "mischen",
-    "vermischen",
-    "verrühren",
-    "rühren",
-    "geben",
-    "hinzugeben",
-    "dazugeben",
-    "backen",
-    "kochen",
-    "braten",
-    "anbraten",
-    "schneiden",
-    "würfeln",
-    "hacken",
-    "schälen",
-    "abgießen",
-    "abschmecken",
-    "würzen",
-    "servieren",
-    "verteilen",
-    "füllen",
-    "formen",
-    "rollen",
-    "ausrollen",
-    "kneten",
-    "schlagen",
-    "aufschlagen",
-    "pürieren",
-    "mixen",
-    "erhitzen",
-    "köcheln",
-    "garen",
-    "lassen",
-    "ziehen",
-    "abkühlen",
-    "auskühlen",
-    "stellen",
-    "legen",
-    "streuen",
-    "bestreuen",
-    "unterheben",
-    "zugeben",
-    "einrühren",
-    "anrichten",
-    "toppen",
-    "marinieren",
-    "dünsten",
-    "rösten",
-    "frittieren",
-    "reiben",
-    "pressen",
-    "waschen",
-    "trocknen",
-    "verquirlen",
-    "aufkochen",
-    "einkochen",
-    "reduzieren",
-    "ruhen",
-    "gehen",
-    "zerlassen",
-    "schmelzen",
-    "abdecken",
-    "bestreichen",
-    "einfetten",
-    "auslegen",
-    "halbieren",
-    "vierteln",
-    "zerkleinern",
-    "genießen",
-    "heiz",
-    "misch",
-    "verrühr",
-    "rühr",
-    "gib",
-    "back",
-    "koch",
-    "brat",
-    "schneid",
-    "lass",
-    "stell",
-    "leg",
-    "streu",
-    "füll",
-    "form",
-    "knete",
-    "schlag",
-    "würz",
-    "servier",
-    "verteil",
-    "erhitz",
-    "nimm",
-    "nehmen",
-    "zuerst",
-    "anschließend",
-    "danach",
-    "dann",
-    "nun",
-    "jetzt",
-    "zum schluss",
-    "zum schluß",
-    "am ende",
-    # English
-    "add",
-    "mix",
-    "bake",
-    "cook",
-    "stir",
-    "preheat",
-    "place",
-    "pour",
-    "combine",
-    "heat",
-    "cut",
-    "chop",
-    "dice",
-    "slice",
-    "serve",
-    "whisk",
-    "let",
-    "put",
-    "fry",
-    "season",
-    "transfer",
-    "remove",
-    "bring",
-    "blend",
-    "spread",
-    "roll",
-    "fold",
-    "simmer",
-    "boil",
-    "drain",
-    "grill",
-    "roast",
-    "toss",
-    "sprinkle",
-    "garnish",
-    "melt",
-    "beat",
-    "knead",
-    "shape",
-    "cover",
-    "refrigerate",
-    "chill",
-    "marinate",
-    "saute",
-    "sauté",
-    "wash",
-    "peel",
-    "grate",
-    "squeeze",
-    "enjoy",
-    "start",
-    "first",
-    "then",
-    "next",
-    "finally",
-    "once",
-    "meanwhile",
-    "in a",
-    "in the",
-    "using",
-]
-PROMO_PATTERNS = [
-    r"\bfolg[te]?\b",
-    r"\bfollow",
-    r"link in (der |meiner )?bio",
-    r"\bspeicher",
-    r"\bsave (this|it|the (recipe|post|reel|video))\b",
-    r"\bteil(e|t)? (das|dieses|es)",
-    r"\bshare\b",
-    r"\bkommentier",
-    r"\bcomment\b",
-    r"\bmarkier",
-    r"\btag (a|your|someone)",
-    r"\bwerbung\b",
-    r"\banzeige\b",
-    r"\bad\b",
-    r"\bsponsored\b",
-    r"\bgiveaway\b",
-    r"\bgewinnspiel\b",
-    r"\bdm\b",
-    r"\bdirect message\b",
-    r"\bnewsletter\b",
-    r"\bkochbuch\b.*\b(link|bio|jetzt)\b",
-    r"\bcookbook\b",
-    r"\bschreib (mir|uns)\b",
-    r"\blet me know\b",
-    r"\bdouble tap\b",
-    r"\blike (this|für)\b",
-    r"\bgefällt\b",
-    r"\bfür mehr\b",
-    r"\bfor more\b",
-]
+def _from_languages(words: Callable[[CaptionLanguage], tuple[str, ...]]) -> list[str]:
+    """One list of the given words of all languages."""
+    return [word for lang in LANGUAGES for word in words(lang)]
+
+
+INGREDIENT_HEADERS = _from_languages(lambda lang: lang.ingredient_headers)
+STEP_HEADERS = _from_languages(lambda lang: lang.step_headers)
+NOTE_HEADERS = _from_languages(lambda lang: lang.note_headers)
+UNITS = _from_languages(lambda lang: lang.units)
+NUMBER_WORDS = _from_languages(lambda lang: lang.number_words)
+STEP_VERBS = _from_languages(lambda lang: lang.step_verbs)
+PROMO_PATTERNS = _from_languages(lambda lang: lang.promo_patterns)
 ABBREVIATIONS = [
     "ca",
     "z.b",
@@ -436,29 +136,26 @@ HASHTAG_RE = re.compile(r"(?<!\w)#[\wÀ-ɏ_]+")
 INVISIBLE_RE = re.compile("[⠀​‌⁠­ㅤᅟᅠ]")
 
 
-def _alternatives(fragments: list[str]) -> str:
-    return "|".join(fragments)
-
-
-def _from_languages(attribute: str) -> list[str]:
-    return [fragment for lang in LANGUAGES for fragment in getattr(lang, attribute)]
+def _alternatives(words: Callable[[CaptionLanguage], tuple[str, ...]]) -> str:
+    """A regex alternation of the given words of all languages."""
+    return "|".join(_from_languages(words))
 
 
 SERVINGS_RE = re.compile(
-    rf"(?:{_alternatives(_from_languages('servings_lead'))})\s*(?:ca\.?\s*)?(\d+)(?:\s*(?:-|–|bis)\s*(\d+))?\s*"
-    rf"({_alternatives(_from_languages('servings_units'))})?",
+    rf"(?:{_alternatives(lambda lang: lang.servings_lead)})\s*(?:ca\.?\s*)?(\d+)(?:\s*(?:-|–|bis)\s*(\d+))?\s*"
+    rf"({_alternatives(lambda lang: lang.servings_units)})?",
     re.IGNORECASE,
 )
-SERVINGS_MARKER_RE = re.compile(rf"({_alternatives(_from_languages('servings_markers'))})", re.IGNORECASE)
+SERVINGS_MARKER_RE = re.compile(rf"({_alternatives(lambda lang: lang.servings_markers)})", re.IGNORECASE)
 SERVINGS_REVERSED_RE = re.compile(
-    rf"(\d+)\s*({_alternatives(_from_languages('servings_units_after_count'))})\b", re.IGNORECASE
+    rf"(\d+)\s*({_alternatives(lambda lang: lang.servings_units_after_count)})\b", re.IGNORECASE
 )
 # Each kind of time gets its own group, so the match tells which recipe field the value belongs to.
 TIME_RE = re.compile(
-    rf"(?P<kind>(?P<prep>{_alternatives(_from_languages('prep_time'))})|"
-    rf"(?P<perform>{_alternatives(_from_languages('perform_time'))})|"
-    rf"(?P<total>{_alternatives(_from_languages('total_time'))})|"
-    rf"{_alternatives(_from_languages('other_time'))})\s*[:\-–]?\s*"
+    rf"(?P<kind>(?P<prep>{_alternatives(lambda lang: lang.prep_time)})|"
+    rf"(?P<perform>{_alternatives(lambda lang: lang.perform_time)})|"
+    rf"(?P<total>{_alternatives(lambda lang: lang.total_time)})|"
+    rf"{_alternatives(lambda lang: lang.other_time)})\s*[:\-–]?\s*"
     r"(?P<value>(?:ca\.?\s*)?\d+(?:\s*(?:-|–|bis)\s*\d+)?\s*"
     r"(?:min(?:uten|utes|\.)?|minute|std\.?|stunden?|h|hours?|hrs?)\b\.?"
     r"(?:\s*(?:und|and|\+)?\s*\d+\s*(?:min(?:uten|utes|\.)?)\b\.?)?)",
@@ -561,7 +258,9 @@ def _match_header(line: str, headers: list[str]) -> tuple[bool, str]:
         after_stripped = after.strip()
         # "Zutaten (für 2 Personen):" -> header with parenthesised info
         m = re.match(
-            r"^(\([^)]*\)|(?:für|for|bei|pro|per|je)\s[^:]*)?\s*[:\-–]?\s*(.*)$", after_stripped, re.IGNORECASE
+            rf"^(\([^)]*\)|(?:{_alternatives(lambda lang: lang.header_qualifiers)})\s[^:]*)?\s*[:\-–]?\s*(.*)$",
+            after_stripped,
+            re.IGNORECASE,
         )
         if not m:
             continue
@@ -696,23 +395,9 @@ def _split_inline_ingredients(text: str) -> list[str]:
 
 
 # "Austernpilze in 2 großen Clustern", "2 Dosen à 400 g": the number belongs to the item before
-_NO_SPLIT_AFTER = {"in", "zu", "je", "à", "a", "von", "aus", "mit", "für", "of", "with", "from", "into", "bis", "to"}
+_NO_SPLIT_AFTER = set(_from_languages(lambda lang: lang.no_split_after))
 # Words that start an item without quantity inside a collapsed list: "… Knoblauchpulver Salz und Pfeffer"
-_QTYLESS_STARTS = {
-    "salz",
-    "pfeffer",
-    "etwas",
-    "frisch",
-    "frische",
-    "frischer",
-    "optional",
-    "einige",
-    "wenig",
-    "salt",
-    "pepper",
-    "some",
-    "freshly",
-}
+_QTYLESS_STARTS = set(_from_languages(lambda lang: lang.qtyless_starts))
 _RUN_ON_QTY = rf"(?:(?:ca\.?|etwa|approx\.?|~)\s*)?{_RANGE}\s*[A-Za-zäöüÄÖÜß]"
 
 
@@ -770,7 +455,7 @@ def _clean_step(line: str) -> str:
     return s
 
 
-def _is_subheader(line: str) -> str | None:
+def _subheader_title(line: str) -> str | None:
     """'Für den Teig:' / 'Sauce:' / 'For the dressing:' -> section title."""
     s = strip_decoration(line)
     if not s.endswith(":"):
@@ -798,6 +483,15 @@ def parse_caption(caption: str) -> ParsedRecipe:
     return result
 
 
+class _Section(Enum):
+    """The part of the caption the parser is in."""
+
+    INTRO = "intro"
+    INGREDIENTS = "ingredients"
+    STEPS = "steps"
+    NOTES = "notes"
+
+
 class _CaptionParser:
     """State machine over the caption lines: intro -> ingredients -> steps / notes."""
 
@@ -806,7 +500,7 @@ class _CaptionParser:
         self.result = ParsedRecipe()
         self.lines = _presplit(caption)
         self.has_ing_header = any(_match_header(line, INGREDIENT_HEADERS)[0] for line in self.lines if line)
-        self.state = "intro"
+        self.state: _Section = _Section.INTRO
         self.intro: list[str] = []
         self.step_lines: list[tuple[str, str | None]] = []
         self.ing_title: str | None = None
@@ -823,7 +517,7 @@ class _CaptionParser:
             self._implicit_content(idx, line)
 
         self._build_steps()
-        self.result.notes = [(t, x.strip()) for t, x in self.result.notes if x.strip()]
+        self.result.notes = [Note(note.title, note.text.strip()) for note in self.result.notes if note.text.strip()]
         self._build_description()
         return self.result
 
@@ -842,56 +536,58 @@ class _CaptionParser:
         """Handle an ingredient, step or note header. True if the line was one."""
         is_h, rest = _match_header(line, INGREDIENT_HEADERS)
         if is_h:
-            self.state = "ingredients"
+            self.state = _Section.INGREDIENTS
             self.ing_title = None
             if rest and not re.match(r"^\(.*\)$|^(für|for)\b", rest, re.I):
                 self._add_ing(rest)
             return True
         is_h, rest = _match_header(line, STEP_HEADERS)
         if is_h:
-            self.state = "steps"
+            self.state = _Section.STEPS
             self.step_title = None
             if rest:
                 self.step_lines.append((rest, None))
             return True
         is_h, rest = _match_header(line, NOTE_HEADERS)
-        if is_h and self.state != "intro":
-            self.state = "notes"
+        if is_h and self.state != _Section.INTRO:
+            self.state = _Section.NOTES
             title = strip_decoration(line).split(":")[0].strip()
             if rest and rest in title:  # "Nährwerte bei 3 Portionen:" -> qualifier is part of the title
                 rest = ""
-            self.result.notes.append((title, rest))
+            self.result.notes.append(Note(title, rest))
             return True
         return False
 
     # ---- implicit content ---------------------------------------------
 
     def _implicit_content(self, idx: int, line: str) -> None:
-        if self.state == "intro" and not self._intro(idx, line):
+        if self.state == _Section.INTRO and not self._intro(idx, line):
             return
-        if self.state == "ingredients" and self._ingredient(line):
+        if self.state == _Section.INGREDIENTS and self._ingredient(line):
             return
-        if self.state == "steps":
+        if self.state == _Section.STEPS:
             self._step(line)
             return
-        if self.state == "notes":
+        if self.state == _Section.NOTES:
             self._note(line)
 
     def _intro(self, idx: int, line: str) -> bool:
         """Collect intro lines. True if the line starts an ingredient block and must be handled as one."""
         if not self.has_ing_header and _looks_like_ingredient_block(self.lines, idx):
-            self.state = "ingredients"
+            self.state = _Section.INGREDIENTS
             # "Für die Austernpilze" directly above the first block is its section title, not intro
             intro = self.intro
-            if intro and idx and self.lines[idx - 1] == intro[-1] and _is_subheader(intro[-1]):
-                self.ing_title = _is_subheader(intro.pop())
+            title = _subheader_title(intro[-1]) if intro and idx and self.lines[idx - 1] == intro[-1] else None
+            if title:
+                intro.pop()
+                self.ing_title = title
             return True
         self.intro.append(line)
         return False
 
     def _ingredient(self, line: str) -> bool:
         """Handle a line in the ingredient list. False if it ends the list and starts the instructions."""
-        sub = _is_subheader(line)
+        sub = _subheader_title(line)
         if sub:
             self.ing_title = sub
             return True
@@ -916,14 +612,14 @@ class _CaptionParser:
         if is_promo(plain):
             return True
         # Anything else ends the ingredient list -> instructions
-        self.state = "steps"
+        self.state = _Section.STEPS
         return False
 
     def _step(self, line: str) -> None:
         plain = strip_decoration(line)
         if is_promo(plain) and not _starts_with_verb(STEP_NUMBER_RE.sub("", plain)):
             return
-        sub = _is_subheader(line)
+        sub = _subheader_title(line)
         if sub and not STEP_NUMBER_RE.match(plain):
             self.step_title = sub
             return
@@ -934,8 +630,8 @@ class _CaptionParser:
         plain = strip_decoration(line)
         if is_promo(plain) or not plain:
             return
-        title, text = self.result.notes[-1]
-        self.result.notes[-1] = (title, f"{text}\n{plain}" if text else plain)
+        note = self.result.notes[-1]
+        note.text = f"{note.text}\n{plain}" if note.text else plain
 
     # ---- build steps and description -----------------------------------
 
@@ -973,8 +669,8 @@ def _looks_like_ingredient_block(lines: list[str], idx: int) -> bool:
     if run >= 2:
         return True
     # a single comma separated line with several quantities
-    plain = strip_decoration(lines[idx])
-    return len(_split_inline_ingredients(plain)) >= 3 and ingredient_score(_split_inline_ingredients(plain)[0]) >= 2
+    pieces = _split_inline_ingredients(strip_decoration(lines[idx]))
+    return len(pieces) >= 3 and ingredient_score(pieces[0]) >= 2
 
 
 def _extract_meta(caption: str, result: ParsedRecipe) -> None:
@@ -983,14 +679,12 @@ def _extract_meta(caption: str, result: ParsedRecipe) -> None:
     if m and (m.group(3) or SERVINGS_MARKER_RE.search(m.group(0))):
         n = int(m.group(1))
         if 0 < n <= 50:
-            result.servings = float(n)
-            unit = (m.group(3) or "Portionen").strip()
+            unit = (m.group(3) or SERVINGS_FALLBACK_UNIT).strip()
             hi = f"-{m.group(2)}" if m.group(2) else ""
             result.yield_text = f"{n}{hi} {unit}"
     else:
         m2 = SERVINGS_REVERSED_RE.search(flat)
         if m2 and 0 < int(m2.group(1)) <= 50:
-            result.servings = float(m2.group(1))
             result.yield_text = f"{m2.group(1)} {m2.group(2)}"
 
     for tm in TIME_RE.finditer(flat):

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
+from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, status
@@ -118,6 +119,10 @@ def og_field(properties: list[tuple[str, str]], field_name: str) -> str:
     return next((val for name, val in properties if name == field_name), "")
 
 
+def og_fields(properties: list[tuple[str, str]], field_name: str) -> list[str]:
+    return list({val for name, val in properties if name == field_name})
+
+
 def social_post_properties(html: str, url: str) -> list[tuple[str, str]] | None:
     """
     OpenGraph-like tags built from a social media post, for platforms whose pages carry no OpenGraph tags (TikTok):
@@ -177,6 +182,11 @@ class ABCScraperStrategy(ABC):
     def resource_url(self) -> str:
         """Landing URL after redirects, or the URL the user supplied if we have not fetched."""
         return self.resolved_url or self.url
+
+    def group_has_ai_enabled(self) -> bool:
+        group_id = self.repos.scoped_group_id
+        settings = self.repos.group_ai_provider_settings.get_one(group_id) if group_id else None
+        return bool(settings and settings.ai_enabled)
 
     @abstractmethod
     def can_scrape(self) -> bool: ...
@@ -422,9 +432,7 @@ class RecipeScraperOpenAI(ABCScraperStrategy):
     uses_ai = True
 
     def can_scrape(self) -> bool:
-        group_id = self.repos.scoped_group_id
-        settings = self.repos.group_ai_provider_settings.get_one(group_id) if group_id else None
-        return bool(settings and settings.ai_enabled and (self.url or self.raw_html))
+        return bool(self.group_has_ai_enabled() and (self.url or self.raw_html))
 
     async def get_html(self, url: str) -> str:
         # required by the base class, but unused: the workflow fetches the page itself
@@ -561,13 +569,12 @@ class RecipeScraperSocialCaption(ABCScraperStrategy):
     the OpenGraph fallback's placeholder skeleton. Returns nothing if the caption holds no ingredients.
     """
 
-    def can_scrape(self) -> bool:
-        if not self.url or social_caption.find_platform(self.resource_url) is None:
-            return False
+    @cached_property
+    def platform(self) -> social_caption.SocialPlatform | None:
+        return social_caption.find_platform(self.resource_url)
 
-        group_id = self.repos.scoped_group_id
-        settings = self.repos.group_ai_provider_settings.get_one(group_id) if group_id else None
-        return not (settings and settings.ai_enabled)
+    def can_scrape(self) -> bool:
+        return bool(self.url) and self.platform is not None and not self.group_has_ai_enabled()
 
     async def get_html(self, url: str) -> str:
         return self.raw_html or await safe_scrape_html(url)
@@ -576,14 +583,13 @@ class RecipeScraperSocialCaption(ABCScraperStrategy):
         self,
         on_progress: Callable[[str], Awaitable[None]] | None = None,
     ) -> tuple[RecipeDraft, ScrapedExtras] | tuple[None, None]:
-        platform = social_caption.find_platform(self.resource_url)
-        if platform is None:
+        if self.platform is None:
             return None, None
 
         html = await self.get_html(self.url)
         # TikTok pages carry no OpenGraph tags; the platform then reads the post from the HTML itself
         properties = opengraph_properties(html, self.url) or []
-        post = platform.read_post(html, dict(reversed(properties)))  # reversed: the first tag of a name wins
+        post = self.platform.read_post(html, dict(reversed(properties)))  # reversed: the first tag of a name wins
         caption = post.caption
         parsed = social_caption.parse_caption(caption)
         if not parsed.ok:
@@ -611,7 +617,7 @@ class RecipeScraperSocialCaption(ABCScraperStrategy):
             recipe_ingredient=[RecipeIngredient(title=ing.title, note=ing.text) for ing in parsed.ingredients],
             recipe_instructions=[RecipeStep(title=step.title or "", text=step.text) for step in parsed.steps],
             notes=[
-                *(RecipeNote(title=title, text=text) for title, text in parsed.notes),
+                *(RecipeNote(title=note.title, text=note.text) for note in parsed.notes),
                 RecipeNote(title=caption_note_title, text=caption),
             ],
             image=post.image,
@@ -633,9 +639,6 @@ class RecipeScraperOpenGraph(ABCScraperStrategy):
         """
         Get the recipe fields from the Open Graph data.
         """
-
-        def og_fields(properties: list[tuple[str, str]], field_name: str) -> list[str]:
-            return list({val for name, val in properties if name == field_name})
 
         from slugify import slugify
 

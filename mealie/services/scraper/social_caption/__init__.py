@@ -4,12 +4,13 @@
 `caption_parser` splits the caption into recipe parts. See GLOSSARY.md and docs/adr/0001.
 """
 
-from .caption_parser import Ingredient, ParsedRecipe, Step, parse_caption, recipe_name
+from .caption_parser import Ingredient, Note, ParsedRecipe, Step, parse_caption, recipe_name
 from .platforms import PLATFORMS, SocialPlatform, SocialPost, find_platform
 
 __all__ = [
     "PLATFORMS",
     "Ingredient",
+    "Note",
     "ParsedRecipe",
     "SocialPlatform",
     "SocialPost",
