@@ -118,6 +118,25 @@ def og_field(properties: list[tuple[str, str]], field_name: str) -> str:
     return next((val for name, val in properties if name == field_name), "")
 
 
+def social_post_properties(html: str, url: str) -> list[tuple[str, str]] | None:
+    """
+    OpenGraph-like tags built from a social media post, for platforms whose pages carry no OpenGraph tags (TikTok):
+    the caption as description, its first line as title. None if the URL is no such platform or the page holds no post.
+    """
+    platform = social_caption.find_platform(url)
+    post = platform.read_post(html, {}) if platform else None
+    if post is None or not post.caption:
+        return None
+
+    properties = [
+        ("og:title", social_caption.parse_caption(post.caption).name or ""),
+        ("og:description", post.caption),
+    ]
+    if post.image:
+        properties.append(("og:image", post.image))
+    return properties
+
+
 class ABCScraperStrategy(ABC):
     """
     Abstract class for all recipe parsers.
@@ -536,7 +555,7 @@ class RecipeScraperOpenAITranscription(ABCScraperStrategy):
 
 class RecipeScraperSocialCaption(ABCScraperStrategy):
     """
-    Builds a recipe from the caption of an Instagram post, without AI (see GLOSSARY.md, "Caption-Strategie").
+    Builds a recipe from the caption of an Instagram or TikTok post, without AI (see GLOSSARY.md, "Caption-Strategie").
 
     Steps aside when the group has AI enabled, so the AI page and video imports keep priority; it only replaces
     the OpenGraph fallback's placeholder skeleton. Returns nothing if the caption holds no ingredients.
@@ -558,11 +577,14 @@ class RecipeScraperSocialCaption(ABCScraperStrategy):
         on_progress: Callable[[str], Awaitable[None]] | None = None,
     ) -> tuple[RecipeDraft, ScrapedExtras] | tuple[None, None]:
         platform = social_caption.find_platform(self.resource_url)
-        properties = opengraph_properties(await self.get_html(self.url), self.url)
-        if platform is None or properties is None:
+        if platform is None:
             return None, None
 
-        caption = platform.unwrap_caption(og_field(properties, "og:description"), og_field(properties, "og:title"))
+        html = await self.get_html(self.url)
+        # TikTok pages carry no OpenGraph tags; the platform then reads the post from the HTML itself
+        properties = opengraph_properties(html, self.url) or []
+        post = platform.read_post(html, dict(reversed(properties)))  # reversed: the first tag of a name wins
+        caption = post.caption
         parsed = social_caption.parse_caption(caption)
         if not parsed.ok:
             return None, None
@@ -585,7 +607,7 @@ class RecipeScraperSocialCaption(ABCScraperStrategy):
                 *(RecipeNote(title=title, text=text) for title, text in parsed.notes),
                 RecipeNote(title=caption_note_title, text=caption),
             ],
-            image=og_field(properties, "og:image") or None,
+            image=post.image,
             org_url=self.url,
         )
         return recipe, ScrapedExtras()
@@ -610,7 +632,7 @@ class RecipeScraperOpenGraph(ABCScraperStrategy):
 
         from slugify import slugify
 
-        properties = opengraph_properties(html, self.url)
+        properties = opengraph_properties(html, self.url) or social_post_properties(html, self.resource_url)
         if properties is None:
             return None
 

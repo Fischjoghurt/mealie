@@ -1,6 +1,7 @@
 """Helpers for caption strategy tests: fake social media pages served to `RecipeScraper.scrape()` without network."""
 
 import html
+import json
 from unittest.mock import MagicMock
 
 import httpx
@@ -13,6 +14,7 @@ from mealie.schema.recipe.recipe import RecipeDraft
 from mealie.services.scraper.recipe_scraper import RecipeScraper
 
 REEL_URL = "https://www.instagram.com/reel/C0ffee123/"
+TIKTOK_VIDEO_URL = "https://www.tiktok.com/@chef.max/video/7300000000000000001"
 IMAGE_URL = "https://cdn.example.com/thumbnail.jpg"
 
 
@@ -35,6 +37,41 @@ def instagram_page(account: str, caption: str, *, german: bool = False, descript
         f'<meta property="og:image" content="{IMAGE_URL}">'
         f'<meta property="og:url" content="{REEL_URL}">'
         "</head><body></body></html>"
+    )
+
+
+def tiktok_page(account: str, caption: str) -> str:
+    """
+    A minimal TikTok video page as TikTok serves it to Mealie's fetch: no OpenGraph tags, the post only in the
+    rehydration JSON. `desc` holds the caption with its line breaks turned into spaces, `contents` one entry per
+    line (each with a trailing space), and `shareMeta.title` reads "<name> on TikTok".
+    """
+    lines = caption.split("\n")
+    item = {
+        "id": TIKTOK_VIDEO_URL.rsplit("/", 1)[-1],
+        "desc": " ".join(lines),
+        "contents": [{"desc": f"{line} " if line else "", "textExtra": []} for line in lines],
+        "author": {"uniqueId": account, "nickname": "Chef Max"},
+        "stats": {"diggCount": 1234, "commentCount": 56},
+        "video": {"cover": IMAGE_URL},
+    }
+    data = {
+        "__DEFAULT_SCOPE__": {
+            "webapp.app-context": {"language": "en"},
+            "webapp.video-detail": {
+                "itemInfo": {"itemStruct": item},
+                "shareMeta": {"title": "Chef Max on TikTok", "desc": item["desc"]},
+                "statusCode": 0,
+                "statusMsg": "",
+            },
+        }
+    }
+    # TikTok writes "/" as / inside the script; escaping "<" the same way keeps "</script>" out of the payload
+    payload = json.dumps(data, ensure_ascii=False).replace("/", "\\u002F").replace("<", "\\u003C")
+    return (
+        '<html><head><meta charset="UTF-8"><title>TikTok - Make Your Day</title></head><body>'
+        f'<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{payload}</script>'
+        "</body></html>"
     )
 
 
