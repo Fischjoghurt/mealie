@@ -22,12 +22,14 @@ from .scraper_strategies import (
     RecipeScraperOpenAITranscription,
     RecipeScraperOpenGraph,
     RecipeScraperPackage,
+    RecipeScraperSocialCaption,
 )
 
 DEFAULT_SCRAPER_STRATEGIES: list[type[ABCScraperStrategy]] = [
     RecipeScraperPackage,
     RecipeScraperOpenAITranscription,
     RecipeScraperOpenAI,
+    RecipeScraperSocialCaption,
     RecipeScraperOpenGraph,
 ]
 

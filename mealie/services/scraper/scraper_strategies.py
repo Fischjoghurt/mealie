@@ -28,7 +28,7 @@ from mealie.services.recipe.import_workflow import (
 )
 from mealie.services.scraper.scraped_extras import ScrapedExtras
 
-from . import cleaner
+from . import cleaner, social_caption
 
 # Re-exported for backwards compatibility with existing importers (e.g. recipe route error handling).
 # safe_scrape_html lives in `fetch` so the import workflow can fetch pages without importing this module.
@@ -99,6 +99,23 @@ def prefer_structured_instructions(structured: list[dict], flat: list[dict]) -> 
         for step in flat
         if step.get("text") and not _is_stringified_mapping(step["text"])
     )
+
+
+def opengraph_properties(html: str, url: str) -> list[tuple[str, str]] | None:
+    """The page's OpenGraph tags as (name, value) pairs, or None if it has none."""
+    import extruct
+    from w3lib.html import get_base_url
+
+    base_url = get_base_url(html, url)
+    data = extruct.extract(html, base_url=base_url, errors="log")
+    try:
+        return data["opengraph"][0]["properties"]
+    except Exception:
+        return None
+
+
+def og_field(properties: list[tuple[str, str]], field_name: str) -> str:
+    return next((val for name, val in properties if name == field_name), "")
 
 
 class ABCScraperStrategy(ABC):
@@ -517,6 +534,63 @@ class RecipeScraperOpenAITranscription(ABCScraperStrategy):
         return recipe, ScrapedExtras()
 
 
+class RecipeScraperSocialCaption(ABCScraperStrategy):
+    """
+    Builds a recipe from the caption of an Instagram post, without AI (see GLOSSARY.md, "Caption-Strategie").
+
+    Steps aside when the group has AI enabled, so the AI page and video imports keep priority; it only replaces
+    the OpenGraph fallback's placeholder skeleton. Returns nothing if the caption holds no ingredients.
+    """
+
+    def can_scrape(self) -> bool:
+        if not self.url or social_caption.find_platform(self.resource_url) is None:
+            return False
+
+        group_id = self.repos.scoped_group_id
+        settings = self.repos.group_ai_provider_settings.get_one(group_id) if group_id else None
+        return not (settings and settings.ai_enabled)
+
+    async def get_html(self, url: str) -> str:
+        return self.raw_html or await safe_scrape_html(url)
+
+    async def parse(
+        self,
+        on_progress: Callable[[str], Awaitable[None]] | None = None,
+    ) -> tuple[RecipeDraft, ScrapedExtras] | tuple[None, None]:
+        platform = social_caption.find_platform(self.resource_url)
+        properties = opengraph_properties(await self.get_html(self.url), self.url)
+        if platform is None or properties is None:
+            return None, None
+
+        caption = platform.unwrap_caption(og_field(properties, "og:description"), og_field(properties, "og:title"))
+        parsed = social_caption.parse_caption(caption)
+        if not parsed.ok:
+            return None, None
+
+        if on_progress:
+            await on_progress(self.translator.t("recipe.create-progress.creating-recipe-from-caption"))
+
+        caption_note_title = self.translator.t("recipe.original-caption", default="Original Caption")
+        recipe = RecipeDraft(
+            name=parsed.name or og_field(properties, "og:title"),
+            slug="",
+            description=parsed.description,
+            recipe_yield=parsed.yield_text,
+            prep_time=parsed.prep_time,
+            perform_time=parsed.perform_time,
+            total_time=parsed.total_time,
+            recipe_ingredient=[RecipeIngredient(title=ing.title, note=ing.text) for ing in parsed.ingredients],
+            recipe_instructions=[RecipeStep(title=step.title or "", text=step.text) for step in parsed.steps],
+            notes=[
+                *(RecipeNote(title=title, text=text) for title, text in parsed.notes),
+                RecipeNote(title=caption_note_title, text=caption),
+            ],
+            image=og_field(properties, "og:image") or None,
+            org_url=self.url,
+        )
+        return recipe, ScrapedExtras()
+
+
 class RecipeScraperOpenGraph(ABCScraperStrategy):
     is_fallback = True
 
@@ -531,21 +605,13 @@ class RecipeScraperOpenGraph(ABCScraperStrategy):
         Get the recipe fields from the Open Graph data.
         """
 
-        def og_field(properties: dict, field_name: str) -> str:
-            return next((val for name, val in properties if name == field_name), "")
-
         def og_fields(properties: list[tuple[str, str]], field_name: str) -> list[str]:
             return list({val for name, val in properties if name == field_name})
 
-        import extruct
         from slugify import slugify
-        from w3lib.html import get_base_url
 
-        base_url = get_base_url(html, self.url)
-        data = extruct.extract(html, base_url=base_url, errors="log")
-        try:
-            properties = data["opengraph"][0]["properties"]
-        except Exception:
+        properties = opengraph_properties(html, self.url)
+        if properties is None:
             return None
 
         return {

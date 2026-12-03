@@ -13,6 +13,7 @@
         "made-this-for-drink": "{name} made this for a drink",
         "made-this-for-dessert": "{name} made this for dessert",
         "recipe-image-deleted": "Recipe image deleted",
+        "original-caption": "Original Caption",
         "recipe-defaults": {
             "name": "New Recipe"
         },
@@ -51,6 +52,7 @@
         },
         "create-progress": {
             "creating-recipe": "Creating recipe...",
+            "creating-recipe-from-caption": "Creating recipe from post caption...",
             "creating-recipe-from-transcript-with-ai": "Creating recipe from transcript with AI...",
             "creating-recipe-from-webpage-data": "Creating recipe from webpage data...",
             "downloading-image": "Downloading image...",
