@@ -19,6 +19,7 @@ from mealie.services.scraper.scraper_strategies import RecipeScraperOpenAI
 from tests.utils.social_caption import (
     IMAGE_URL,
     PLACEHOLDER_INGREDIENTS,
+    PLACEHOLDER_STEPS,
     REEL_URL,
     ai_repos,
     import_caption,
@@ -266,6 +267,20 @@ async def test_ai_page_import_keeps_priority_when_ai_is_enabled(monkeypatch: pyt
     recipe = await import_caption(monkeypatch, GERMAN_PASTA, repos=ai_repos(audio=False))
 
     assert recipe.name == "AI recipe"
+
+
+@pytest.mark.asyncio
+async def test_caption_strategy_steps_aside_when_ai_is_enabled(monkeypatch: pytest.MonkeyPatch):
+    async def mock_ai_parse(self, on_progress=None):
+        return None, None
+
+    monkeypatch.setattr(RecipeScraperOpenAI, "parse", mock_ai_parse)
+
+    recipe = await import_caption(monkeypatch, GERMAN_PASTA, repos=ai_repos(audio=False))
+
+    # with AI enabled, a failed AI import ends in the OpenGraph skeleton, not in a recipe parsed from the caption
+    assert ingredients(recipe) == PLACEHOLDER_INGREDIENTS
+    assert steps(recipe) == PLACEHOLDER_STEPS
 
 
 @pytest.mark.asyncio
