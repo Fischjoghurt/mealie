@@ -129,7 +129,7 @@ def social_post_properties(html: str, url: str) -> list[tuple[str, str]] | None:
         return None
 
     properties = [
-        ("og:title", social_caption.parse_caption(post.caption).name or ""),
+        ("og:title", social_caption.recipe_name(post.caption) or ""),
         ("og:description", post.caption),
     ]
     if post.image:
@@ -590,11 +590,18 @@ class RecipeScraperSocialCaption(ABCScraperStrategy):
             return None, None
 
         if on_progress:
-            await on_progress(self.translator.t("recipe.create-progress.creating-recipe-from-caption"))
+            await on_progress(
+                self.translator.t(
+                    "recipe.create-progress.creating-recipe-from-caption",
+                    default="Creating recipe from post caption...",
+                )
+            )
 
         caption_note_title = self.translator.t("recipe.original-caption", default="Original Caption")
         recipe = RecipeDraft(
-            name=parsed.name or og_field(properties, "og:title"),
+            # not the og:title: on Instagram it is "<account> on Instagram: <caption>"
+            name=social_caption.recipe_name(caption)
+            or self.translator.t("recipe.recipe-defaults.name", default="New Recipe"),
             slug="",
             description=parsed.description,
             recipe_yield=parsed.yield_text,

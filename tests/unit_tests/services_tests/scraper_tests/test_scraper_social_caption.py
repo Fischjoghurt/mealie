@@ -298,3 +298,13 @@ async def test_video_import_keeps_priority_with_an_audio_provider(monkeypatch: p
     recipe = await import_caption(monkeypatch, GERMAN_PASTA, repos=ai_repos(audio=True))
 
     assert recipe.name == "Transcribed recipe"
+
+
+@pytest.mark.asyncio
+async def test_name_falls_back_to_the_first_caption_line_not_the_post_title(monkeypatch: pytest.MonkeyPatch):
+    # "Pasta" alone is too short for a name line, and the next line is already the ingredient header
+    caption = "Pasta 🍝\nZutaten: 250 g Spaghetti, 1 Zwiebel, 200 ml Sahne\nZubereitung: Alles kochen und servieren."
+    recipe = await import_caption(monkeypatch, caption)
+
+    assert ingredients(recipe) == ["250 g Spaghetti", "1 Zwiebel", "200 ml Sahne"]
+    assert recipe.name == "Pasta"

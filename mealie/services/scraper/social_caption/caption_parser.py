@@ -590,11 +590,30 @@ def caption_name(caption: str) -> str | None:
             continue
         if _match_header(line, INGREDIENT_HEADERS + STEP_HEADERS)[0]:
             break
-        # first sentence only, max ~70 chars
-        cleaned = re.split(r"(?<=[.!?])\s", cleaned)[0].rstrip(".!:")
-        if len(cleaned) > 90:
-            cleaned = cleaned[:90].rsplit(" ", 1)[0] + "…"
-        return cleaned
+        # first sentence only
+        return _shorten(re.split(r"(?<=[.!?])\s", cleaned)[0].rstrip(".!:"))
+    return None
+
+
+def _shorten(name: str) -> str:
+    """Cut a name longer than 90 characters at the last word boundary before it."""
+    if len(name) > 90:
+        return name[:90].rsplit(" ", 1)[0] + "…"
+    return name
+
+
+def recipe_name(caption: str) -> str | None:
+    """
+    The recipe name for a caption: `caption_name`, else the first caption line that is no header and no promotion
+    (e.g. a one-word title such as "Pasta 🍝"). None if the caption has no such line.
+    """
+    name = caption_name(caption)
+    if name:
+        return name
+    for line in caption.splitlines():
+        cleaned = strip_decoration(line).rstrip(".!:")
+        if cleaned and not is_promo(cleaned) and not _match_header(line, INGREDIENT_HEADERS + STEP_HEADERS)[0]:
+            return _shorten(cleaned)
     return None
 
 

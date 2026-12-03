@@ -127,3 +127,13 @@ async def test_page_without_the_video_data_gives_no_recipe(monkeypatch: pytest.M
     recipe, _ = await RecipeScraper(no_ai_repos(), get_locale_provider()).scrape(TIKTOK_VIDEO_URL)
 
     assert recipe is None
+
+
+@pytest.mark.asyncio
+async def test_name_falls_back_to_the_first_caption_line(monkeypatch: pytest.MonkeyPatch):
+    # "Orzo" alone is too short for a name line, and the next line is already the ingredient header
+    caption = "Orzo 🍋\nIngredients: 200 g orzo, 1 lemon, 40 g parmesan\nMethod: Cook everything and serve."
+    recipe = await scrape_page(monkeypatch, tiktok_page("chef.max", caption), TIKTOK_VIDEO_URL)
+
+    assert ingredients(recipe) == ["200 g orzo", "1 lemon", "40 g parmesan"]
+    assert recipe.name == "Orzo"
