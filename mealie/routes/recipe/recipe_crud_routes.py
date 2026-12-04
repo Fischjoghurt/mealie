@@ -75,6 +75,7 @@ from mealie.services.recipe.recipe_data_service import (
     NotAnImageError,
     RecipeDataService,
 )
+from mealie.services.scraper.import_hook import run_import_hook
 from mealie.services.scraper.recipe_bulk_scraper import RecipeBulkScraperService
 from mealie.services.scraper.scraped_extras import ScrapedExtras, ScraperContext
 from mealie.services.scraper.scraper import create_from_html
@@ -305,12 +306,13 @@ class RecipeController(BaseRecipeController):
         return self.t("recipe.import-errors.unknown-error")
 
     async def _stream_recipe_creation(
-        self, create: Callable[[Callable[[str], Awaitable[None]]], Awaitable[str]]
+        self, create: Callable[[Callable[[str], Awaitable[None]]], Awaitable[str | SSEDataEventDone]]
     ) -> AsyncIterable[ServerSentEvent]:
         """
         Run a recipe creation coroutine, returning progress via SSE.
 
-        `create` is passed a progress callback, and returns the new recipe's slug.
+        `create` is passed a progress callback, and returns the new recipe's slug (or a done event
+        carrying it, to report warnings along with it).
         Events will continue to be yielded until:
             - The recipe is created, emitting:
                 - event=SSEDataEventStatus.DONE
@@ -332,10 +334,10 @@ class RecipeController(BaseRecipeController):
 
         async def run() -> None:
             try:
-                slug = await create(on_progress)
+                result = await create(on_progress)
                 await queue.put(
                     ServerSentEvent(
-                        data=SSEDataEventDone(slug=slug),
+                        data=result if isinstance(result, SSEDataEventDone) else SSEDataEventDone(slug=result),
                         event=SSEDataEventStatus.DONE,
                     )
                 )
@@ -364,7 +366,7 @@ class RecipeController(BaseRecipeController):
             html = None
             url = req.url
 
-        async def create(on_progress: Callable[[str], Awaitable[None]]) -> str:
+        async def create(on_progress: Callable[[str], Awaitable[None]]) -> SSEDataEventDone:
             recipe, extras = await create_from_html(
                 url,
                 self.repos,
@@ -374,7 +376,7 @@ class RecipeController(BaseRecipeController):
                 include_tags=req.include_tags,
                 include_categories=req.include_categories,
             )
-            return self._finish_recipe_from_web(req, recipe, extras)
+            return await self._finish_recipe_from_web(req, recipe, extras, on_progress)
 
         return self._stream_recipe_creation(create)
 
@@ -403,9 +405,13 @@ class RecipeController(BaseRecipeController):
 
         return self._stream_recipe_creation(create)
 
-    def _finish_recipe_from_web(
-        self, req: ScrapeRecipe | ScrapeRecipeData, recipe: RecipeDraft, extras: ScrapedExtras | None
-    ) -> str:
+    async def _finish_recipe_from_web(
+        self,
+        req: ScrapeRecipe | ScrapeRecipeData,
+        recipe: RecipeDraft,
+        extras: ScrapedExtras | None,
+        on_progress: Callable[[str], Awaitable[None]],
+    ) -> SSEDataEventDone:
         if extras and req.include_tags:
             ctx = ScraperContext(self.repos)
             recipe.tags = [TagDraft.model_validate(tag) for tag in extras.use_tags(ctx)]
@@ -419,8 +425,10 @@ class RecipeController(BaseRecipeController):
             recipe.tools = [ToolDraft.model_validate(tool) for tool in extras.use_tools(ctx)]
 
         new_recipe = self.service.create_one(recipe)
+        # before the created event, so notifiers already see what the hook made of the recipe
+        warning = await run_import_hook(new_recipe, self.translator, on_progress)
         self._publish_recipe_created(new_recipe)
-        return new_recipe.slug
+        return SSEDataEventDone(slug=new_recipe.slug, warnings=[warning] if warning else [])
 
     def _publish_recipe_created(self, new_recipe: RecipeOut) -> None:
         if not new_recipe:

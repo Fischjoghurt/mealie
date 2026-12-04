@@ -59,3 +59,5 @@ class SSEDataEventMessage(SSEDataEventBase):
 
 class SSEDataEventDone(SSEDataEventBase):
     slug: str
+    warnings: list[str] = []
+    """Problems that did not stop the recipe from being created, e.g. a failed import hook."""

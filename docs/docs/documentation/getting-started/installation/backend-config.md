@@ -243,6 +243,25 @@ Because FlareSolverr drives a browser, requests through it are much slower (seco
 resource-intensive than a direct fetch. That's why Mealie only falls back to it when a page is actually
 blocked, rather than using it for every import.
 
+#### Import Hook
+
+An import hook is a self-hosted service that Mealie calls right after it saved a recipe imported from a
+URL or from HTML (single and bulk imports). It lets you refine recipes from sources Mealie can't parse
+well on its own, e.g. a service that splits a social media caption into ingredients and steps, without
+changing Mealie. **Mealie neither ships nor manages it.**
+
+| Variables                  | Default | Description                                                                                                  |
+| -------------------------- | :-----: | ------------------------------------------------------------------------------------------------------------ |
+| RECIPE_IMPORT_HOOK_URL     |  None   | URL Mealie POSTs every imported recipe to (e.g. `http://my-parser:8080/import`). Unset disables the hook.   |
+| RECIPE_IMPORT_HOOK_TIMEOUT |   120   | Maximum seconds Mealie waits for the hook to answer.                                                         |
+
+Mealie sends `{"slug", "id", "orgURL", "groupId", "householdId"}` and waits for the answer. The service
+decides itself which recipes it handles and changes them through the API with its own API token. It
+answers with `{"status": "updated" | "skipped" | "failed", "message": "..."}`. When it answers `failed`,
+returns an error status, times out or can't be reached, the recipe is kept and the user sees the
+message as a warning (in the bulk import report for bulk imports). The `recipe_created` event is sent
+after the hook finished, so notifiers already see the refined recipe.
+
 ### Theming
 
 Setting the following environmental variables will change the theme of the frontend. Note that the themes are the same for all users. This is a break-change when migration from v0.x.x -> 1.x.x.
