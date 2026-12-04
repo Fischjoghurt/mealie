@@ -26,6 +26,7 @@ from mealie.core.config import get_app_settings
 from mealie.core.root_logger import get_logger
 from mealie.lang.providers import Translator
 from mealie.schema.recipe import RecipeOut
+from mealie.services.recipe.recipe_service import RecipeService
 
 logger = get_logger()
 
@@ -88,3 +89,22 @@ async def run_import_hook(
         return failed(message or HOOK_FAILED)
 
     return None
+
+
+def reload_recipe(service: RecipeService, recipe: RecipeOut) -> RecipeOut:
+    """Reads the recipe again by id after the hook ran.
+
+    The hook changes the recipe through the API in another session. A new name gives the recipe a new
+    slug, so the caller must not use the slug from before the hook. Returns the old recipe if the hook
+    deleted it.
+    """
+
+    if not get_app_settings().RECIPE_IMPORT_HOOK_URL:
+        return recipe
+
+    service.repos.session.expire_all()
+    try:
+        return service.get_one(recipe.id)
+    except Exception:
+        logger.warning(f"Recipe {recipe.slug} could not be read again after the import hook")
+        return recipe
