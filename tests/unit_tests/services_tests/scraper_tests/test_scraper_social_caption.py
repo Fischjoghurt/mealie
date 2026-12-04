@@ -29,6 +29,7 @@ from tests.utils.social_caption import (
     notes,
     serve,
     steps,
+    titled_ingredients,
 )
 
 GERMAN_PASTA = """Die cremigste One-Pot-Pasta 🍝 in nur 15 Minuten!
@@ -323,3 +324,40 @@ async def test_name_falls_back_to_the_first_caption_line_not_the_post_title(monk
 
     assert ingredients(recipe) == ["250 g Spaghetti", "1 Zwiebel", "200 ml Sahne"]
     assert recipe.name == "Pasta"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("opening", "closing"), [("<", ">"), ("[", "]"), ("【", "】")])
+async def test_bracketed_lines_become_section_titles(monkeypatch: pytest.MonkeyPatch, opening: str, closing: str):
+    # Brackets around a line mark a section, like "Für den Teig:". "<…>" must not reach the cleaner, which
+    # strips it as an HTML tag.
+    caption = f"""Coffee Crumble Cake ☕️
+
+Ingredients:
+{opening}cake{closing}
+150g silken tofu
+120g self-raising flour
+{opening}crumble{closing} 🌱
+50g flour
+1 tsp instant coffee
+
+Method:
+1. Mix the cake batter.
+2. Rub the crumble together and bake."""
+    recipe = await import_caption(monkeypatch, caption)
+
+    assert titled_ingredients(recipe) == [
+        ("150g silken tofu", "cake"),
+        ("120g self-raising flour", None),
+        ("50g flour", "crumble"),
+        ("1 tsp instant coffee", None),
+    ]
+    assert steps(recipe) == ["Mix the cake batter.", "Rub the crumble together and bake."]
+
+
+@pytest.mark.asyncio
+async def test_a_remark_in_round_brackets_stays_an_ingredient_line(monkeypatch: pytest.MonkeyPatch):
+    caption = "Salad bowl for lunch\n\nIngredients:\n200 g rice\n(optional) 1 avocado\n1 cucumber"
+    recipe = await import_caption(monkeypatch, caption)
+
+    assert ingredients(recipe) == ["200 g rice", "(optional) 1 avocado", "1 cucumber"]

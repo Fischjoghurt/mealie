@@ -455,9 +455,28 @@ def _clean_step(line: str) -> str:
     return s
 
 
+_BRACKETED_RE = re.compile(r"^(?:<([^<>]+)>|\[([^\[\]]+)\]|【([^【】]+)】):?$")
+"""A line wrapped whole in <…>, […] or 【…】, e.g. "<coffee cake>". Round brackets are left out: "(optional)" or
+"(for 4 people)" on a line of their own are remarks, not sections."""
+
+
+def _bracketed_title(s: str) -> str | None:
+    """'<Teig>' / '[For the dressing]' / '【Crumble】' -> section title."""
+    m = _BRACKETED_RE.match(s)
+    if not m:
+        return None
+    body = next(group for group in m.groups() if group is not None).strip().rstrip(":").strip()
+    if not body or _word_count(body) > 6 or QTY_RE.match(body):
+        return None
+    return body
+
+
 def _subheader_title(line: str) -> str | None:
-    """'Für den Teig:' / 'Sauce:' / 'For the dressing:' -> section title."""
+    """'Für den Teig:' / 'Sauce:' / 'For the dressing:' / '<Teig>' -> section title."""
     s = strip_decoration(line)
+    bracketed = _bracketed_title(s)
+    if bracketed:
+        return bracketed
     if not s.endswith(":"):
         if re.match(r"^(für|for)\s+(den|die|das|the)\s+\w+", s, re.I) and _word_count(s) <= 5 and not QTY_RE.match(s):
             return s.rstrip(":").strip()
