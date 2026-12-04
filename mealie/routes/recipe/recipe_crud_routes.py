@@ -75,7 +75,7 @@ from mealie.services.recipe.recipe_data_service import (
     NotAnImageError,
     RecipeDataService,
 )
-from mealie.services.scraper.import_hook import run_import_hook
+from mealie.services.scraper.import_hook import reload_recipe, run_import_hook
 from mealie.services.scraper.recipe_bulk_scraper import RecipeBulkScraperService
 from mealie.services.scraper.scraped_extras import ScrapedExtras, ScraperContext
 from mealie.services.scraper.scraper import create_from_html
@@ -427,6 +427,7 @@ class RecipeController(BaseRecipeController):
         new_recipe = self.service.create_one(recipe)
         # before the created event, so notifiers already see what the hook made of the recipe
         warning = await run_import_hook(new_recipe, self.translator, on_progress)
+        new_recipe = reload_recipe(self.service, new_recipe)
         self._publish_recipe_created(new_recipe)
         return SSEDataEventDone(slug=new_recipe.slug, warnings=[warning] if warning else [])
 

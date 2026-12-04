@@ -4,10 +4,12 @@ from collections.abc import Awaitable, Callable
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
+from mealie.db.db_setup import session_context
 from mealie.lang.providers import Translator
+from mealie.repos.all_repositories import get_repositories
 from mealie.repos.repository_factory import AllRepositories
 from mealie.schema.recipe import RecipeOut
-from mealie.schema.recipe.recipe import RecipeDraft
+from mealie.schema.recipe.recipe import RecipeDraft, create_recipe_slug
 from mealie.schema.reports.reports import ReportSummaryStatus
 from mealie.services.recipe.recipe_data_service import RecipeDataService
 from mealie.services.scraper import recipe_bulk_scraper
@@ -81,6 +83,34 @@ def test_import_hook_success_sends_no_warning(api_client: TestClient, unique_use
     done = next(e for e in events if e["event"] == "done")
     assert done["data"]["warnings"] == []
     assert seen == [done["data"]["slug"]]
+
+
+def test_done_event_has_the_slug_of_a_recipe_the_hook_renamed(
+    api_client: TestClient, unique_user: TestUser, monkeypatch: MonkeyPatch
+):
+    monkeypatch.setattr(RecipeDataService, "scrape_image", lambda *_: "TEST_IMAGE")
+    monkeypatch.setattr(
+        "mealie.services.scraper.import_hook.get_app_settings",
+        lambda: type("Settings", (), {"RECIPE_IMPORT_HOOK_URL": "http://hook.test/import"})(),
+    )
+    new_name = random_string()
+
+    async def rename(recipe: RecipeOut, *_args, **_kwargs) -> str | None:
+        # like an external service: own session, own commit
+        with session_context() as session:
+            repos = get_repositories(session, group_id=recipe.group_id, household_id=recipe.household_id)
+            repos.recipes.patch(recipe.slug, {"name": new_name, "slug": create_recipe_slug(new_name)})
+        return None
+
+    monkeypatch.setattr("mealie.routes.recipe.recipe_crud_routes.run_import_hook", rename)
+
+    events = _import_stream(api_client, unique_user, random_string())
+
+    done = next(e for e in events if e["event"] == "done")
+    assert done["data"]["slug"] == create_recipe_slug(new_name)
+    recipe = api_client.get(api_routes.recipes_slug(done["data"]["slug"]), headers=unique_user.token)
+    assert recipe.status_code == 200
+    assert recipe.json()["name"] == new_name
 
 
 def test_bulk_import_reports_import_hook_failure(
