@@ -1,4 +1,4 @@
-# Personal agent setup (lives only on the `personal` branch; rebase features --onto mealie-next before upstream PRs)
+# Personal agent setup (lives only on the `personal-import-hook` branch; rebase features --onto mealie-next before upstream PRs)
 ## Agent skills
 
 ### Issue tracker
