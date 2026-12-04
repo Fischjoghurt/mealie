@@ -1,0 +1,217 @@
+{
+    "words": {
+        "ingredient_headers": [
+            "ingredients",
+            "ingredient list",
+            "you need",
+            "you will need",
+            "you'll need",
+            "what you need",
+            "shopping list"
+        ],
+        "step_headers": [
+            "instructions",
+            "instruction",
+            "method",
+            "directions",
+            "steps",
+            "preparation",
+            "how to make it",
+            "how to make"
+        ],
+        "note_headers": [
+            "tip",
+            "tips",
+            "note",
+            "notes",
+            "macros",
+            "nutrition",
+            "nutrition facts",
+            "info",
+            "per serving"
+        ],
+        "header_qualifiers": [
+            "for",
+            "per"
+        ],
+        "units": [
+            "tbsp",
+            "tbs",
+            "tsp",
+            "cup",
+            "cups",
+            "oz",
+            "ounce",
+            "ounces",
+            "lb",
+            "lbs",
+            "pound",
+            "pounds",
+            "pinch",
+            "dash",
+            "can",
+            "cans",
+            "clove",
+            "cloves",
+            "slice",
+            "slices",
+            "piece",
+            "pieces",
+            "handful",
+            "bunch",
+            "pack",
+            "package",
+            "stick",
+            "sticks",
+            "sprig",
+            "sprigs",
+            "jar",
+            "tablespoon",
+            "tablespoons",
+            "teaspoon",
+            "teaspoons"
+        ],
+        "number_words": [
+            "a",
+            "an",
+            "one",
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "half",
+            "some"
+        ],
+        "qtyless_starts": [
+            "salt",
+            "pepper",
+            "some",
+            "freshly"
+        ],
+        "no_split_after": [
+            "of",
+            "with",
+            "from",
+            "into",
+            "to"
+        ],
+        "step_verbs": [
+            "add",
+            "mix",
+            "bake",
+            "cook",
+            "stir",
+            "preheat",
+            "place",
+            "pour",
+            "combine",
+            "heat",
+            "cut",
+            "chop",
+            "dice",
+            "slice",
+            "serve",
+            "whisk",
+            "let",
+            "put",
+            "fry",
+            "season",
+            "transfer",
+            "remove",
+            "bring",
+            "blend",
+            "spread",
+            "roll",
+            "fold",
+            "simmer",
+            "boil",
+            "drain",
+            "grill",
+            "roast",
+            "toss",
+            "sprinkle",
+            "garnish",
+            "melt",
+            "beat",
+            "knead",
+            "shape",
+            "cover",
+            "refrigerate",
+            "chill",
+            "marinate",
+            "saute",
+            "sauté",
+            "wash",
+            "peel",
+            "grate",
+            "squeeze",
+            "enjoy",
+            "start",
+            "first",
+            "then",
+            "next",
+            "finally",
+            "once",
+            "meanwhile",
+            "in a",
+            "in the",
+            "using"
+        ]
+    },
+    "regex": {
+        "servings_lead": [
+            "for",
+            "serves",
+            "makes",
+            "servings:?"
+        ],
+        "servings_units": [
+            "servings?",
+            "people",
+            "portions?",
+            "pieces?"
+        ],
+        "servings_markers": [
+            "serves",
+            "servings"
+        ],
+        "servings_units_after_count": [
+            "servings",
+            "portions"
+        ],
+        "prep_time": [
+            "prep(?:aration)?\\s*time",
+            "prep"
+        ],
+        "perform_time": [
+            "cook(?:ing)?\\s*time",
+            "bake\\s*time",
+            "baking\\s*time"
+        ],
+        "total_time": [
+            "total\\s*time",
+            "total"
+        ],
+        "other_time": [
+            "time"
+        ],
+        "promo_patterns": [
+            "\\bfollow",
+            "\\bsave (this|it|the (recipe|post|reel|video))\\b",
+            "\\bshare\\b",
+            "\\bcomment\\b",
+            "\\btag (a|your|someone)",
+            "\\bad\\b",
+            "\\bsponsored\\b",
+            "\\bgiveaway\\b",
+            "\\bdm\\b",
+            "\\bdirect message\\b",
+            "\\bnewsletter\\b",
+            "\\bcookbook\\b",
+            "\\blet me know\\b",
+            "\\bdouble tap\\b",
+            "\\bfor more\\b"
+        ]
+    }
+}

@@ -43,8 +43,13 @@ OpenAI-Provider).
   und Einheiten ordnet Mealies Zutaten-Parser zu. Der Resolver des externen Dienstes, das Anlegen
   fehlender Lebensmittel und die Übersetzung (MyMemory, LibreTranslate, EN→DE-Wörterbuch) werden
   nicht übernommen.
-- **Sprachregeln gebündelt:** Schlüsselwörter für Überschriften, Portionen und Zeiten stehen in
-  einer Tabelle pro Sprache, vorerst Deutsch und Englisch. Texte für Nutzer laufen über
+- **Sprachregeln gebündelt:** Die Wörter, die der Parser sucht (Überschriften, Portionen, Zeiten,
+  Einheiten, Verben, Werbezeilen), stehen in einer JSON-Datei pro Sprache in
+  `mealie/services/scraper/social_caption/locales/`, vorerst Deutsch und Englisch. Eine neue Sprache
+  braucht nur eine neue Datei. Die Dateien sind Daten für den Parser, keine Texte für Nutzer: Crowdin
+  verwaltet sie nicht, und die Regel „nur `en-US` anfassen“ gilt für sie nicht. In die
+  Message-Dateien von Mealie gehören sie nicht, weil sie diese überladen würden und die Wortlisten
+  sich nicht Wort für Wort übersetzen lassen. Texte für Nutzer laufen über
   `en-US`-Übersetzungsschlüssel, damit ein späterer Upstream-PR möglich bleibt.
 - **Bestehende Rezepte und der externe Dienst bleiben unberührt.** Beide vertragen sich: Der Dienst
   baut nur Rezepte mit Platzhaltern um, also nur die, bei denen die Caption-Strategie nichts gefunden

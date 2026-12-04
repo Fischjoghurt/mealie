@@ -59,7 +59,8 @@ caption strategy reads the caption from the page and removes the likes, comments
 divides the caption into a name, a description, ingredients with section titles, steps, servings, times, and notes.
 Tips and nutrition facts become notes. The recipe also keeps the full caption in an "Original Caption" note, so you
 can correct errors. The strategy removes hashtags and does not make tags from them. It knows German and English
-captions.
+captions. The words it looks for are in one JSON file per language in
+`mealie/services/scraper/social_caption/locales/`. To add a language, add a file with the same keys.
 
 TikTok videos use the same strategy. It accepts `tiktok.com/@account/video/…` links and short links such as
 `vm.tiktok.com/…` or `vt.tiktok.com/…` that go to a video. TikTok pages have no OpenGraph tags. Thus the strategy

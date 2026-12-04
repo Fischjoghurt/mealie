@@ -2,8 +2,8 @@
 
 Ported from mealie-insta-parser (`caption.py`). Pure functions only, no I/O and no Mealie dependencies, so the
 heuristic can change without touching the import strategy. Works for German and English captions; the keywords per
-language live in `languages.py`. The caption must already be unwrapped from the platform's envelope (see
-`platforms.py`).
+language live in `locales/`, loaded by `languages.py`. The caption must already be unwrapped from the platform's
+envelope (see `platforms.py`).
 """
 
 from __future__ import annotations
