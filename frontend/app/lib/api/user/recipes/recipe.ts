@@ -4,6 +4,7 @@ import { BaseCRUDAPI } from "../../base/base-clients";
 import { route } from "../../base";
 import { CommentsApi } from "./recipe-comments";
 import { RecipeShareApi } from "./recipe-share";
+import { alert } from "~/composables/use-toast";
 import type {
   RecipeOut,
   RecipeDraft,
@@ -34,6 +35,9 @@ export interface CreateAsset {
 }
 
 const prefix = "/api";
+
+// Warnings arrive right before the page navigates to the new recipe, so they stay up longer
+const WARNING_TIMEOUT = 15000;
 
 const routes = {
   recipesCreate: `${prefix}/recipes/create`,
@@ -187,7 +191,12 @@ export class RecipeAPI extends BaseCRUDAPI<RecipeCreate, RecipeOut, RecipeDraft,
       }
 
       sse.addEventListener(SSEDataEventStatus.Done, (e: SSEvent) => {
-        const { slug } = JSON.parse(e.data) as SSEDataEventDone;
+        const { slug, warnings } = JSON.parse(e.data) as SSEDataEventDone;
+        // The recipe was created, but something along the way (e.g. an import hook) failed.
+        // The toast outlives the navigation to the new recipe, so the user still sees it.
+        if (warnings?.length) {
+          alert.warning(warnings.join("\n"), null, { timeout: WARNING_TIMEOUT });
+        }
         settle({ response: { status: 201, data: slug } as any, data: slug, error: null });
       });
 

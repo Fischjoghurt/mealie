@@ -552,7 +552,16 @@ class AppSettings(AppLoggingSettings):
     SCRAPER_FLARESOLVERR_TIMEOUT: int = 60
     """Maximum seconds FlareSolverr may spend solving a single challenge before giving up."""
 
-    @field_validator("SCRAPER_PROXY_URL", "SCRAPER_FLARESOLVERR_URL")
+    RECIPE_IMPORT_HOOK_URL: str | None = None
+    """Optional URL of a self-hosted service that is called after a recipe was imported from a URL or HTML
+    (e.g. ``http://my-parser:8080/import``). Mealie POSTs the new recipe's slug and original URL and waits for
+    the answer, so the service can refine the recipe through the API before the user sees it. A failure is
+    shown as a warning; the recipe is kept. Mealie neither ships nor manages the service. Unset disables it."""
+
+    RECIPE_IMPORT_HOOK_TIMEOUT: int = 120
+    """Maximum seconds to wait for ``RECIPE_IMPORT_HOOK_URL`` to answer."""
+
+    @field_validator("SCRAPER_PROXY_URL", "SCRAPER_FLARESOLVERR_URL", "RECIPE_IMPORT_HOOK_URL")
     @classmethod
     def validate_scraper_url(cls, v: str | None, info) -> str | None:
         """Fail fast at startup if a scraper URL is set but malformed (e.g. missing the scheme)."""

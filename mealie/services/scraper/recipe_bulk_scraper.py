@@ -16,6 +16,7 @@ from mealie.schema.reports.reports import (
 from mealie.schema.user.user import GroupOut
 from mealie.services._base_service import BaseService
 from mealie.services.recipe.recipe_service import RecipeService
+from mealie.services.scraper.import_hook import run_import_hook
 from mealie.services.scraper.scraped_extras import ScraperContext
 from mealie.services.scraper.scraper import create_from_html
 
@@ -111,11 +112,15 @@ class RecipeBulkScraperService(BaseService):
                 recipe.recipe_category = b.categories
 
             try:
-                self.service.create_one(recipe)
+                new_recipe = self.service.create_one(recipe)
             except Exception as e:
                 self.service.logger.error(f"Failed to save recipe to database during bulk url import {b.url}")
                 self.service.logger.exception(e)
                 self._add_error_entry(f"Failed to save recipe to database during bulk url import {b.url}", str(e))
+                continue
+
+            if warning := await run_import_hook(new_recipe, self.translator):
+                self._add_error_entry(f"Imported recipe {recipe.name}, but the import hook failed", warning)
                 continue
 
             self.report_entries.append(

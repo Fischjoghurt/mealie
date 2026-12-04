@@ -43,6 +43,7 @@ export interface RequestQuery {
 export interface SSEDataEventBase {}
 export interface SSEDataEventDone {
   slug: string;
+  warnings?: string[];
 }
 export interface SSEDataEventMessage {
   message: string;
