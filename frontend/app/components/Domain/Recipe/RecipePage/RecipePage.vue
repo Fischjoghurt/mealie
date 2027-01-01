@@ -17,6 +17,7 @@
     <RecipePageParseDialog
       :model-value="isParsing"
       :ingredients="recipe.recipeIngredient"
+      :keep-parsed="paramsParse === 'true'"
       :width="$vuetify.display.smAndDown ? '100%' : '80%'"
       @update:model-value="toggleIsParsing"
       @save="saveParsedIngredients"
@@ -254,6 +255,7 @@ import RecipeDialogBulkAdd from "~/components/Domain/Recipe/RecipeDialogBulkAdd.
 import RecipeNotes from "~/components/Domain/Recipe/RecipeNotes.vue";
 import { useLoggedInState } from "~/composables/use-logged-in-state";
 import { useNavigationWarning } from "~/composables/use-navigation-warning";
+import { isIngredientParsed } from "~/composables/recipes/use-parse-ingredients-dialog";
 import { useUnitConversion, useUnitSystem } from "~/composables/recipes";
 import { useHouseholdSelf } from "~/composables/use-households";
 
@@ -429,7 +431,15 @@ onMounted(() => {
   }
 
   if (paramsParse.value === "true" && isOwnGroup.value) {
-    toggleIsParsing(true);
+    // An import hook may have parsed the ingredients already. Parsing their original text again would
+    // replace that result, so only open the dialog if something is left to parse.
+    const ingredients = recipe.value.recipeIngredient || [];
+    if (ingredients.length && ingredients.every(isIngredientParsed)) {
+      paramsParse.value = undefined;
+    }
+    else {
+      toggleIsParsing(true);
+    }
   }
 
   // e.g. set when opened from a meal plan entry, so the recipe starts at the entry's scale

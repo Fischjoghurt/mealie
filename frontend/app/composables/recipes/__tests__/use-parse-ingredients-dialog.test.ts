@@ -77,12 +77,12 @@ vi.mock("~/composables/store", async (importOriginal) => {
   };
 });
 
-const wrapper = (ingredients: NoUndefinedField<RecipeIngredient>[] = [{}, { referencedRecipe: {} }] as NoUndefinedField<RecipeIngredient>[]) => {
+const wrapper = (ingredients: NoUndefinedField<RecipeIngredient>[] = [{}, { referencedRecipe: {} }] as NoUndefinedField<RecipeIngredient>[], keepParsed?: () => boolean) => {
   const TestComponent = defineComponent({
     template: "<div />",
     props: {},
     setup() {
-      const x = useParseIngredientsDialog(ingredients, onSave);
+      const x = useParseIngredientsDialog(ingredients, onSave, keepParsed);
       return {
         setCurrentFood(str: string) {
           x.currentMissingFood.value = str;
@@ -436,6 +436,29 @@ describe("useParseIngredientsDialog", () => {
       expect(parsed.map(ing => ing.referenceId)).toEqual(["original-id-1", "original-id-2"]);
       expect(parsed.map(ing => ing.title)).toEqual(["Dough", ""]);
     });
+    test.each([true, false])("parses already parsed ingredients only if they aren't kept (keepParsed=%s)", async (keepParsed) => {
+      const ingredients = [
+        { referenceId: "ref-1", title: "Teig", quantity: 200, food: { id: "1", name: "Mehl" } },
+        { referenceId: "ref-2", note: "2 Eier" },
+        { referenceId: "ref-3", quantity: 1, food: { id: "3", name: "Salz" } },
+      ] as NoUndefinedField<RecipeIngredient>[];
+      const wrapped = wrapper(ingredients, () => keepParsed);
+      mockParseIngredients.mockImplementationOnce(async (_parser: Parser, texts: string[]) => ({
+        data: texts.map(() => ({ ingredient: { food: { name: "parsed" } } })),
+      }));
+
+      await wrapped.vm.parseIngredients();
+
+      const { parsedIngs } = wrapped.vm;
+      expect(mockParseIngredients.mock.calls[0]![1]).toHaveLength(keepParsed ? 1 : 3);
+      expect(parsedIngs.map(p => p.ingredient.referenceId)).toEqual(["ref-1", "ref-2", "ref-3"]);
+      if (keepParsed) {
+        expect(parsedIngs[0]!.ingredient).toEqual(ingredients[0]);
+        expect(parsedIngs[0]!.ingredient).not.toBe(ingredients[0]);
+        expect(parsedIngs[2]!.ingredient).toEqual(ingredients[2]);
+      }
+    });
+
     test("doesn't parse from an empty list", async () => {
       const wrapped = wrapper([]);
       const { state, parseIngredients } = wrapped.vm;

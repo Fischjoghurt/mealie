@@ -44,6 +44,7 @@ vi.mock("~/composables/use-households", () => ({
 interface RecipePageInstance {
   recipe: NoUndefinedField<Recipe>;
   instructionForm: { validate: () => Promise<{ valid: boolean }> };
+  isParsing: boolean;
   toggleIsParsing: (value: boolean) => void;
   saveParsedIngredients: (ingredients: NoUndefinedField<RecipeIngredient[]>) => Promise<void>;
   saveRecipe: () => Promise<void>;
@@ -67,7 +68,10 @@ describe("RecipePage parsing navigation", () => {
     vi.unstubAllGlobals();
   });
 
-  async function mountPage(query: Record<string, string | undefined> = { edit: "true" }) {
+  async function mountPage(
+    query: Record<string, string | undefined> = { edit: "true" },
+    recipeIngredient: RecipeIngredient[] = [],
+  ) {
     const route = reactive({
       params: { groupSlug: "home", slug: "original" },
       query,
@@ -89,7 +93,7 @@ describe("RecipePage parsing navigation", () => {
       id: "recipe-1",
       slug: "original",
       name: "Original",
-      recipeIngredient: [],
+      recipeIngredient,
       recipeInstructions: [],
     } as unknown as NoUndefinedField<Recipe>;
     // Exercise the page's save handlers and route watchers without rendering its editors.
@@ -131,5 +135,23 @@ describe("RecipePage parsing navigation", () => {
 
     expect(replace).toHaveBeenCalledOnce();
     expect(route.query).toEqual({ edit: "true", parse: undefined });
+  });
+
+  test("doesn't parse again when every ingredient already has a food", async () => {
+    const { page, route } = await mountPage({ edit: "true", parse: "true" }, [
+      { quantity: 200, food: { id: "1", name: "Mehl" }, originalText: "200 g flour" },
+    ] as RecipeIngredient[]);
+
+    expect(page.isParsing).toBe(false);
+    expect(route.query).toEqual({ edit: "true", parse: undefined });
+  });
+
+  test("opens the parser when an ingredient has no food", async () => {
+    const { page } = await mountPage({ parse: "true" }, [
+      { food: { id: "1", name: "Mehl" } },
+      { note: "2 Eier" },
+    ] as RecipeIngredient[]);
+
+    expect(page.isParsing).toBe(true);
   });
 });
