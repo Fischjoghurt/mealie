@@ -2,6 +2,7 @@ import { alert } from "~/composables/use-toast";
 import type { NoUndefinedField } from "~/lib/api/types/non-generated";
 import type { IngredientFoodOut, IngredientUnitOut, ParsedIngredient, RecipeIngredient } from "~/lib/api/types/recipe";
 import type { Parser } from "~/lib/api/user/recipes/recipe";
+import { deepCopy } from "../use-utils";
 import { useUserApi } from "../api";
 import { useFoodData, useFoodStore, useUnitData, useUnitStore } from "../store";
 import { useParsingPreferences } from "../use-users/preferences";
@@ -14,9 +15,16 @@ export const enum ParseStep {
   REVIEW,
 }
 
+/** True if the ingredient already points at a saved food or at another recipe, so there is nothing left to parse */
+export function isIngredientParsed(ingredient: RecipeIngredient): boolean {
+  return !!ingredient.referencedRecipe || !!(ingredient.food && "id" in ingredient.food && ingredient.food.id);
+}
+
 export function useParseIngredientsDialog(
   ingredients: RecipeIngredient[],
   onSave: (ingredients: NoUndefinedField<RecipeIngredient>[]) => void,
+  /** When true, ingredients that are already parsed are kept as they are instead of parsing their text again */
+  keepParsed: () => boolean = () => false,
 ) {
   const { ingredientToParserString } = useIngredientTextParser();
 
@@ -227,7 +235,10 @@ export function useParseIngredientsDialog(
     }
     try {
       const filteredIngredients = ingredients.filter(ing => !ing.referencedRecipe);
-      const ingsAsString = filteredIngredients.map(ing => ingredientToParserString(ing));
+      const keep = keepParsed();
+      const isKept = (ing: RecipeIngredient) => keep && isIngredientParsed(ing);
+      const ingredientsToParse = filteredIngredients.filter(ing => !isKept(ing));
+      const ingsAsString = ingredientsToParse.map(ing => ingredientToParserString(ing));
       state.loadingCount += 1;
       const { data, error } = await api.recipes.parseIngredients(parser.value, ingsAsString);
       if (error || !data) {
@@ -237,7 +248,7 @@ export function useParseIngredientsDialog(
       // The parser only sees the text, so restore what it can't return: section titles, and the
       // reference ids that instruction steps link to
       data.forEach((parsed, index) => {
-        const original = filteredIngredients[index];
+        const original = ingredientsToParse[index];
         parsed.ingredient.title = original?.title || "";
         if (original?.referenceId) {
           parsed.ingredient.referenceId = original.referenceId;
@@ -249,7 +260,17 @@ export function useParseIngredientsDialog(
         confidence: {},
         ingredient: ing,
       }));
-      parsedIngs.value = [...data, ...recipeRefs];
+      const newlyParsed = [...data];
+      const merged = ingredientsToParse.length === filteredIngredients.length
+        ? newlyParsed
+        : filteredIngredients.flatMap((ing): ParsedIngredient[] => {
+            if (!isKept(ing)) {
+              return newlyParsed.splice(0, 1);
+            }
+            // Copied, so edits in the dialog don't reach the recipe before they are saved
+            return [{ input: ingredientToParserString(ing), confidence: { average: 1 }, ingredient: deepCopy(ing) }];
+          });
+      parsedIngs.value = [...merged, ...recipeRefs];
       state.currentParsedIndex = -1;
       state.allReviewed = false;
       createdUnits.clear();

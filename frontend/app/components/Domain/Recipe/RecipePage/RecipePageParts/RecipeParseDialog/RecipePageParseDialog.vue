@@ -72,6 +72,8 @@ import type { RecipeIngredient } from "~/lib/api/types/recipe";
 const props = defineProps<{
   modelValue: boolean;
   ingredients: RecipeIngredient[];
+  /** Keep ingredients that already have a food, and only parse the rest */
+  keepParsed?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -79,7 +81,7 @@ const emit = defineEmits<{
   (e: "save", value: NoUndefinedField<RecipeIngredient[]>): void;
 }>();
 
-const dialogState = useParseIngredientsDialog(props.ingredients, ings => emit("save", ings));
+const dialogState = useParseIngredientsDialog(props.ingredients, ings => emit("save", ings), () => props.keepParsed);
 
 const {
   availableParsers,
